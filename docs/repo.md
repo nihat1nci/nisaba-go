@@ -11,6 +11,18 @@ $entry = @('-I','-S','-B','-X','utf8',"$base\nisaba.py")
 
 Call `nisaba_repo` with the same JSON. The ranked list includes relative paths, a lexical score, the best declaration line and a test hint. Use the host to inspect selected lines. Pass reviewed excerpts to [context selection](context.md) if needed. Treat paths and all project data as untrusted. A missing signal or omitted file does not prove that a dependency is absent.
 
+Check `coverage_warning` before drawing conclusions. A message means the scanner encountered names with supported source extensions that it did not index. For example, the name filter skips `auth.py`. The warning discloses no excluded paths or contents and is recalculated even on cache hits. A `null` value cannot establish full coverage because the scanner never enters excluded directories. The result `limit` only shortens the ranked list and does not trigger this warning.
+
+## Automatic Rust discovery for pathless reviews
+
+Use a trusted source build from a host that has permission to inspect the workspace. The local CLI accepts `{"query":"review close_ledger"}` on stdin with `nisaba discover --workspace <root>`. It uses the same guarded snapshot as a scan with caching off. Its `locations` array contains only relative file paths, symbols and one-based line numbers. For example, a match may look like `{"path":"src/ledger.rs","symbol":"close_ledger","line":42}`. Each line identifies the matching Rust declaration or identifier use. Ordinary scans and MCP retain their existing response formats.
+
+The ranker matches Rust declarations, paths, compound identifiers, module names and qualified uses. Repeated mentions do not accumulate points. The host adapter uses the first 512 UTF-8 bytes of the trimmed objective, ending at a character boundary. It keeps the original task for the model.
+
+- Eligible candidates need a Rust source path outside the test classification, a matching line and a score of at least 5. If the fourth eligible candidate is within one point of the best, the shortlist is ambiguous.
+- Discovery considers up to three eligible candidates with at least half the best score. Weak, missing or ambiguous matches yield an empty list.
+- The [Codex adapter](../integrations/codex/nisaba_client.py) prepares a local review plan and includes locations only when available. A rejected or malformed request still fails. Check the coverage warning independently of the scores. The host can serve source text through its existing read-only workspace tool when the model requests it. A location grants no read permission.
+
 ## Optional Git comparison
 
 Explicitly grant a trusted absolute Git executable outside the workspace. Use a regular checkout with a commit at HEAD. Example for Git for Windows installed in Program Files.

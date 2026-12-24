@@ -202,7 +202,7 @@ if (!$remove -and !$rollback) {
     else {
         $skill=Join-Path $adapter 'plugins\nisaba-v2\skills\nisaba-v2'
         $source=@('', 'SKILL.md', 'agents\openai.yaml')
-        $expected=@('','8e32b76cb56e1dcc3a1affef825977fe8f4558dc7af4ec3ca812e2b3491dde4b','ca1f7319b8fde3321bf36efee39fbe1f31d34796299177ba393141479ae84370')
+        $expected=@('','5abe0965445cc1a379a64b1366195351fe99109c96d469063042f399d9dd34e2','ca1f7319b8fde3321bf36efee39fbe1f31d34796299177ba393141479ae84370')
         if ($client -eq 'gemini') {
             $skill=Join-Path $adapter 'nisaba-v2\skills\nisaba-maestro'
             $expected=@('','9c2dd80e4cb8c59bd89aa7c281995dc64616dc5cd75b73c4750ccbfb4074a6e2')

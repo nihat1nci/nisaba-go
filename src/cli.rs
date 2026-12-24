@@ -10,6 +10,8 @@ fn dispatch(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<()> {
     let mut workspace = None;
     let mut command = None;
     let mut stdio = false;
+    let mut direct = false;
+    let mut compact = false;
     let mut context = false;
     let mut repo = false;
     let mut git = None;
@@ -45,6 +47,8 @@ fn dispatch(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<()> {
                 )
             }
             Some("--stdio") if !stdio => stdio = true,
+            Some("--direct") if !direct => direct = true,
+            Some("--compact") if !compact => compact = true,
             Some("--context") if !context => context = true,
             Some("--repo") if !repo => repo = true,
             Some("--repo-git") if git.is_none() => {
@@ -63,7 +67,7 @@ fn dispatch(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<()> {
     if (approval.is_some() && !matches!(cmd, "memory" | "skills"))
         || (!grants.is_empty() && !matches!(cmd, "skills" | "mcp" | "context"))
         || (host.is_some() && !matches!(cmd, "memory" | "mcp" | "doctor" | "skills" | "context"))
-        || ((stdio || context || repo) && cmd != "mcp")
+        || ((stdio || direct || compact || context || repo) && cmd != "mcp")
         || (git.is_some() && !repo && cmd != "repo")
         || (checkpoint && cmd != "simulate")
         || (one_wave && !checkpoint)
@@ -88,10 +92,12 @@ fn dispatch(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<()> {
     for grant in grants {
         core = core.with_skill(&grant)?;
     }
+    core.mcp_direct = direct;
+    core.mcp_compact = compact;
     if context {
         core = core.with_context();
     }
-    if repo || cmd == "repo" {
+    if repo || matches!(cmd, "repo" | "discover") {
         core = core.with_repo(git)?;
     }
     let mut input = Vec::new();
@@ -99,14 +105,17 @@ fn dispatch(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<()> {
         "mcp" => return mcp::serve(&core, io::stdin().lock(), io::stdout()),
         "doctor" => Request::Doctor,
         "readiness" => Request::Readiness,
-        "repo" | "context" | "skills" | "memory" | "inventory" | "plan" | "simulate" | "resume" => {
+        "repo" | "discover" | "context" | "skills" | "memory" | "inventory" | "plan"
+        | "simulate" | "resume" => {
             let bound = u64::from(core.config().execution.max_frame_bytes);
             io::stdin().lock().take(bound + 1).read_to_end(&mut input)?;
             use crate::maestro::Mode;
             match cmd {
-                "repo" | "context" | "memory" | "skills" => {
+                "repo" | "discover" | "context" | "memory" | "skills" => {
                     let reply = if cmd == "repo" {
                         core.repository(&input, &core.budget())?
+                    } else if cmd == "discover" {
+                        core.discover(&input, &core.budget())?
                     } else if cmd == "context" {
                         core.context(&input, &core.budget())?
                     } else if cmd == "skills" {

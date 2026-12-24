@@ -152,6 +152,8 @@ pub struct Core {
     memory_host: Option<String>,
     skill_grants: Vec<maestro::SkillId>,
     context_enabled: bool,
+    mcp_direct: bool,
+    mcp_compact: bool,
     repo: Option<repo::Repository>,
 }
 impl Core {
@@ -169,6 +171,8 @@ impl Core {
             memory_host: None,
             skill_grants: Vec::new(),
             context_enabled: false,
+            mcp_direct: false,
+            mcp_compact: false,
             repo: None,
         })
     }

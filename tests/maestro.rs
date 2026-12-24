@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
     sync::{
         Barrier, Mutex,
         atomic::{AtomicUsize, Ordering},
@@ -560,7 +560,12 @@ fn process_death_during_write_never_replays_a_claim() {
             name.starts_with("Maestro-")
                 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
         );
-        let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+        // Independent launches can inherit the same fixture name. Keep each
+        // journal private to the child whose exit the parent observes.
+        let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(name)
+            .join(std::process::id().to_string());
+        fs::create_dir(&path).unwrap();
         let core = Core::open(&path).unwrap();
         m.hook = |c, _| {
             if c.step.node.role == BuildFix {
@@ -572,14 +577,18 @@ fn process_death_during_write_never_replays_a_claim() {
         panic!("interruption did not occur")
     }
     let dir = root();
-    let out = Command::new(std::env::current_exe().unwrap())
+    let child = Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
             "process_death_during_write_never_replays_a_claim",
         ])
         .env(FLAG, dir.file_name().unwrap())
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .unwrap();
+    let dir = dir.join(child.id().to_string());
+    let out = child.wait_with_output().unwrap();
     assert_eq!(out.status.code(), Some(86), "{out:?}");
     let core = Core::open(&dir).unwrap();
     let r = run(&core, &t, &m, Mode::Resume);

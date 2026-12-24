@@ -13,6 +13,7 @@ pub(super) struct Snapshot {
     seen: BTreeSet<String>,
     directories: BTreeSet<String>,
     pub entries: usize,
+    pub source_entries: usize,
     pub bytes: usize,
     pub ignore: Sha256,
 }
@@ -221,10 +222,12 @@ impl Snapshot {
             self.entries += 1;
             require(self.entries <= MAX_ENTRIES, Error::Limit)?;
             let entry = entry?;
-            if let Ok(part) = entry.file_name().into_string()
-                && part_ok(&part)
-            {
-                children.push(part);
+            if let Ok(part) = entry.file_name().into_string() {
+                // Count candidates before filtering without opening excluded paths.
+                self.source_entries += usize::from(supported(&part));
+                if part_ok(&part) {
+                    children.push(part);
+                }
             }
         }
         children.sort_unstable();

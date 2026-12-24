@@ -1,5 +1,6 @@
 //! Repository intelligence. Adapts NEE optimizer.rs, project_context.py and
 //! compat/python/optimize.py at f1b786ca (Apache-2.0). One cache per Core.
+mod discover;
 mod git;
 mod scan;
 
@@ -79,6 +80,112 @@ pub(crate) struct Repository {
     cache: Mutex<Option<Generation>>,
 }
 
+// Keep whole Rust identifiers alongside their component words. This also
+// recognizes literal API names while weak language terms add no evidence.
+pub(crate) fn rust_terms(text: &str) -> BTreeSet<String> {
+    const COMMON: &[&str] = &[
+        "an", "as", "at", "be", "by", "can", "crate", "do", "else", "enum", "false", "fn", "if",
+        "impl", "in", "into", "is", "it", "let", "mod", "mut", "new", "not", "of", "on", "or",
+        "pub", "rs", "rust", "self", "src", "struct", "super", "that", "this", "to", "true",
+        "type", "use", "with",
+    ];
+    let mut keys = terms(text);
+    for word in text.split(|c: char| !c.is_alphanumeric() && c != '_') {
+        if word.contains('_') && word.len() > 2 {
+            keys.insert(word.to_lowercase());
+        }
+        for part in word.split('_') {
+            if part.chars().skip(1).any(char::is_uppercase) {
+                let mut start = 0;
+                for (i, _) in part
+                    .char_indices()
+                    .skip(1)
+                    .filter(|(_, c)| c.is_uppercase())
+                {
+                    if i > start + 1 {
+                        keys.insert(part[start..i].to_lowercase());
+                    }
+                    start = i;
+                }
+                if part.len() > start + 1 {
+                    keys.insert(part[start..].to_lowercase());
+                }
+            }
+        }
+    }
+    keys.retain(|s| !COMMON.contains(&s.as_str()));
+    keys
+}
+
+fn rust_target(row: &str, compound: bool) -> Option<(&str, bool)> {
+    let row = row.split("//").next().unwrap_or("").trim();
+    let mut words = row
+        .split_whitespace()
+        .skip_while(|w| matches!(*w, "pub" | "pub(crate)" | "pub(super)" | "async" | "unsafe"));
+    let kind = words.next()?;
+    let declaration = matches!(
+        kind,
+        "fn" | "struct" | "enum" | "trait" | "type" | "const" | "static" | "union"
+    );
+    let name = if declaration {
+        words
+            .next()
+            .unwrap_or("")
+            .split(|c: char| !c.is_alphanumeric() && c != '_')
+            .next()
+            .unwrap_or("")
+    } else if matches!(kind, "use" | "mod" | "impl")
+        || row.contains("::")
+        || row.contains('.') && row.contains('(')
+        || compound && row.contains('_')
+    {
+        row
+    } else {
+        return None;
+    };
+    Some((name, declaration))
+}
+
+fn rust_rank(
+    path: &str,
+    code: &str,
+    query: &BTreeSet<String>,
+    budget: &Budget,
+) -> Result<(usize, Option<usize>)> {
+    // A matching ancestor alone is weak evidence for its descendants.
+    let module = path.strip_suffix("/mod.rs").unwrap_or(path);
+    let leaf = module.rsplit('/').next().unwrap_or(module);
+    let path_score = rust_terms(path).intersection(query).count().min(2)
+        + rust_terms(leaf).intersection(query).count().min(2);
+    let compound = query.iter().any(|word| word.contains('_'));
+    let mut best = 0;
+    let mut line = None;
+    for (i, row) in code.lines().enumerate() {
+        budget.check()?;
+        let Some((name, declaration)) = rust_target(row, compound) else {
+            continue;
+        };
+        let keys = rust_terms(name);
+        let mut hits = keys.intersection(query);
+        let Some(first) = hits.next() else { continue };
+        let exact = first.contains('_') || hits.clone().any(|w| w.contains('_'));
+        // A single mention or import is weaker than a declaration. Repeated
+        // uses never accumulate, so file size cannot outweigh a definition.
+        let points = match (declaration, exact, hits.next().is_some()) {
+            (true, true, _) => 6,
+            (false, true, _) | (true, false, true) => 5,
+            (true, false, false) => 2 + usize::from(path_score > 0),
+            (false, false, true) => 2,
+            (false, false, false) => 1,
+        };
+        if points > best {
+            best = points;
+            line = Some(i + 1);
+        }
+    }
+    Ok((path_score + best, line))
+}
+
 fn rank(path: &str, code: &str, query: &BTreeSet<String>, budget: &Budget) -> Result<Signal> {
     let overlap = |name: &str| terms(name).intersection(query).count();
     let mut score = overlap(path);
@@ -95,6 +202,10 @@ fn rank(path: &str, code: &str, query: &BTreeSet<String>, budget: &Budget) -> Re
         || path.rsplit('/').next().is_some_and(|n| {
             n.starts_with("test_") || n.contains("_test.") || n.contains(".test.")
         });
+    if path.ends_with(".rs") {
+        let (score, line) = rust_rank(path, code, query, budget)?;
+        return Ok(Signal { score, line, test });
+    }
     if path.ends_with(".py") {
         let e = review::Evidence::analyze(path, code, budget)?;
         test |= e.tests > 0;
@@ -169,6 +280,15 @@ impl Core {
     }
 
     pub(crate) fn repo_request(&self, value: Value, budget: &Budget) -> Result<Value> {
+        self.ranked_request(value, budget, false)
+    }
+
+    fn ranked_request(
+        &self,
+        value: Value,
+        budget: &Budget,
+        local_locations: bool,
+    ) -> Result<Value> {
         budget.check()?;
         let repo = self.repo.as_ref().ok_or(Error::Denied)?;
         require(value.is_object(), Error::Invalid)?;
@@ -211,6 +331,7 @@ impl Core {
             BTreeMap::new()
         };
         let words = terms(&query);
+        let rust_words = rust_terms(&query);
         let mut ns = Sha256::new();
         ns.update(serde_json::to_vec(&(
             "repo-v1",
@@ -244,10 +365,19 @@ impl Core {
                 *s
             } else {
                 let code = std::str::from_utf8(bytes).map_err(|_| Error::Invalid)?;
-                if review::sensitive(code) {
+                if review::sensitive_source(path, code) {
                     continue;
                 }
-                rank(path, code, &words, budget)?
+                rank(
+                    path,
+                    code,
+                    if path.ends_with(".rs") {
+                        &rust_words
+                    } else {
+                        &words
+                    },
+                    budget,
+                )?
             };
             if cache != Policy::Off {
                 rows.insert(key, signal);
@@ -258,12 +388,27 @@ impl Core {
             (Reverse(s.score), Reverse(changed), s.test, path)
         });
         let count = ranked.len();
+        let locations = if local_locations {
+            Some(discover::locations(
+                &ranked,
+                &snap.sources,
+                limit.into(),
+                &rust_words,
+            )?)
+        } else {
+            None
+        };
         let top=ranked.into_iter().take(limit.into()).map(|(path,signal,changed)|
             json!({"path":path,"context":signal,"changed":git.then_some(changed)})).collect::<Vec<_>>();
         let diff = changes.values().take(limit.into()).collect::<Vec<_>>();
-        let output = json!({"schema":1,"indexed":count,"entries":snap.entries,"files":top,
+        let mut output = json!({"schema":1,"indexed":count,"entries":snap.entries,"files":top,
+            "coverage_warning":(snap.source_entries > count)
+                .then_some("Some source entries were excluded from the index. Review coverage is incomplete."),
             "git":git.then(||json!({"changed":changes.len(),"files":diff})),
             "cache":{"hits":hits,"misses":count-hits,"policy":cache}});
+        if let Some(locations) = locations {
+            output["locations"] = json!(locations);
+        }
         require(
             serde_json::to_vec(&output)?.len() <= self.config.execution.max_frame_bytes as usize,
             Error::Limit,

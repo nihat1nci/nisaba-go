@@ -104,6 +104,51 @@ fn exact_messages_code_and_reversible_references() {
 }
 
 #[test]
+fn rust_selection_preserves_anchors_modules_callers_and_diagnostics() {
+    let mut r = json!({"mode":"select","window_tokens":8192,"output_tokens":512,
+        "messages":[],"task":{"id":"rust","revision":"r1","intent":"inspect","paths":[]},
+        "objective":"refund_ledger","files":{},"optional":[]});
+    for (path, body) in [
+        (
+            "src/orders.rs",
+            "use crate::{tax, fees}; pub fn refund_ledger() {}",
+        ),
+        ("src/tax/mod.rs", "mod rate;"),
+        ("src/tax/rate.rs", "pub fn amount() -> u32 { 42 }"),
+        ("src/fees.rs", "pub fn amount() -> u32 { 12 }"),
+        ("src/ui.rs", "fn button() { crate::orders::confirm(); }"),
+        ("src/audit.rs", "fn verify() { panic!(); }"),
+        ("tests/check.rs", "fn check() {}"),
+        ("src/unused.rs", "fn unrelated() { let n = 4; }"),
+    ] {
+        add(&mut r, path, body, true);
+    }
+    r["first_lines"] = json!({"src/tax/rate.rs":44});
+    let v = run(&r).unwrap();
+    assert_eq!(v["omitted_files"], 1);
+    let ctx = payload(&v);
+    let rows = ctx["evidence"].as_array().unwrap();
+    assert!(!rows.iter().any(|row| row["path"] == "src/unused.rs"));
+    assert!(
+        rows.iter()
+            .any(|row| row["path"] == "src/tax/rate.rs" && row["first"] == 44)
+    );
+    assert!(
+        rows.iter()
+            .all(|row| row["text"] == r["files"][row["path"].as_str().unwrap()])
+    );
+    r["mode"] = json!("full");
+    assert_eq!(run(&r).unwrap()["omitted_files"], 0);
+    r["mode"] = json!("select");
+    r["objective"] = json!("unconnected");
+    assert_eq!(run(&r).unwrap()["mode"], "no_signal_full");
+    add(&mut r, "src/root.rs", "mod orders; mod ui;", false);
+    assert_eq!(run(&r).unwrap()["omitted_files"], 1);
+    r["files"]["src/unused.rs"] = json!("let password = \"example\";");
+    assert_eq!(run(&r), Err(Error::Denied));
+}
+
+#[test]
 fn no_signal_full_and_conservative_required_defaults() {
     let mut r = sample();
     r["objective"] = json!("unrelated");
@@ -214,6 +259,24 @@ fn exact_token_window_reserve_byte_and_call_boundaries() {
 }
 
 #[test]
+fn automatic_selection_preserves_scope_and_identity_without_a_planning_call() {
+    let mut r = sample();
+    let selected = run(&r).unwrap();
+    r.as_object_mut().unwrap().remove("mode");
+    assert_eq!(run(&r).unwrap(), selected);
+    let task = nisaba_core::maestro::Task::decode(r["task"].clone()).unwrap();
+    let plan =
+        nisaba_core::maestro::plan(&core(), &task, &nisaba_core::maestro::Profile::offline())
+            .unwrap();
+    assert_eq!(selected["job_id"], plan.job_id);
+    assert_eq!(selected["usage"]["agent_calls"], 0);
+    assert_eq!(selected["usage"]["tool_calls"], 1);
+    assert_eq!(selected["omitted_files"], 1);
+    r["task"]["revision"] = json!("../bad");
+    assert!(run(&r).is_err());
+}
+
+#[test]
 fn large_mandatory_snippet_is_whole_or_refused() {
     let mut r = sample();
     let long = "def f():\n".to_owned() + &"    x += 1\n".repeat(1300) + "    return x\n";
@@ -287,6 +350,68 @@ fn keep_callers_and_transitive_dependencies() {
                 .any(|r| r["path"] == name && r["reason"] == "dependency")
         );
     }
+}
+
+#[test]
+fn dynamic_imports_keep_literal_dependencies_and_fail_safe_on_unknown_targets() {
+    let mut r = sample();
+    add(
+        &mut r,
+        "lib/rounding.py",
+        "import tax\ndef cents(x): return x // 10",
+        true,
+    );
+    for call in [
+        "importlib.import_module(\"lib.rounding\")",
+        "__import__ ( 'rounding' )",
+    ] {
+        r["files"]["cart.py"] = json!(format!("calc = {call}"));
+        let v = run(&r).unwrap();
+        assert_eq!(v["omitted_files"], 1);
+        let rows = v["sources"].as_array().unwrap();
+        for path in ["lib/rounding.py", "tax.py"] {
+            assert!(
+                rows.iter()
+                    .any(|s| s["path"] == path && s["reason"] == "dependency")
+            );
+        }
+    }
+    for call in [
+        "import_module(name)",
+        "__import__('prefix' + name)",
+        "import_module('.relative', pkg)",
+    ] {
+        r["files"]["cart.py"] = json!(format!("calc = {call}"));
+        assert_eq!(run(&r).unwrap()["omitted_files"], 0);
+    }
+}
+
+#[test]
+fn ordinary_logs_fold_only_safe_runs_and_keep_line_numbers() {
+    let mut r = sample();
+    let alerts = "INFO warning ⚠\n".repeat(8)
+        + &"DEBUG ERROR result\n".repeat(8)
+        + &"WARN refund mismatch\n".repeat(8)
+        + &"UNKNOWN stage\n".repeat(8);
+    let log = "INFO dispatched ok\n".repeat(30) + &alerts + &"DEBUG stage\r\n".repeat(20);
+    add(&mut r, "trace.log", &log, false);
+    r["first_lines"] = json!({"trace.log": 7});
+    let v = run(&r).unwrap();
+    let ctx = payload(&v);
+    let entry = ctx["evidence"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["path"] == "trace.log")
+        .unwrap();
+    let chunks = entry["chunks"].as_array().unwrap();
+    assert_eq!(chunks.len(), 3);
+    assert_eq!(chunks[0]["first"], 7);
+    assert_eq!(chunks[0]["repeat"], 30);
+    assert_eq!(chunks[1]["text"], alerts);
+    assert_eq!(chunks[2]["last"], 88);
+    assert_eq!(chunks[2]["repeat"], 20);
+    assert_eq!(chunks[2]["text"], "DEBUG stage\r\n");
 }
 
 #[test]

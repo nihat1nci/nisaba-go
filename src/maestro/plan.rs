@@ -160,7 +160,14 @@ impl Task {
         )?;
         Ok(serde_json::from_value(value)?)
     }
-    fn validate(&self, max_files: u8) -> Result<()> {
+    pub(super) fn job_id(&self, core: &Core) -> Result<String> {
+        Ok(format!(
+            "v1-{}",
+            digest(&("maestro-job-v1", &core.project_id, &self.id))?
+        ))
+    }
+
+    pub(super) fn validate(&self, max_files: u8) -> Result<()> {
         require(label(&self.id) && label(&self.revision), Error::Invalid)?;
         self.limits.validate()?;
         require(self.paths.len() <= usize::from(max_files), Error::Limit)?;
@@ -420,10 +427,7 @@ pub fn plan(core: &Core, task: &Task, profile: &Profile) -> Result<Plan> {
         .into_iter()
         .map(|n| route(n, profile, task.intent == Intent::Inspect))
         .collect::<Result<Vec<_>>>()?;
-    let job_id = format!(
-        "v1-{}",
-        digest(&("maestro-job-v1", &core.project_id, &task.id))?
-    );
+    let job_id = task.job_id(core)?;
     let binding = digest(&(
         "maestro-spec-v1",
         &job_id,

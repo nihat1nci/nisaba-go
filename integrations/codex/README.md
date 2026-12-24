@@ -4,6 +4,30 @@ From the verified full ZIP root, run `.\Install-Nisaba.ps1 -Client codex -Worksp
 
 This package connects Codex to one verified local Nisaba core. Open it only in a trusted location. The project installer uses 64-bit Windows PowerShell 5.1 or PowerShell 7.4+. It never changes your personal Codex profile, approves project trust, registers hooks or starts a model.
 
+## Local planning from a source checkout
+
+The optional `integrations/codex/nisaba_client.py` launcher uses a trusted source build of `nisaba.exe`. It selects context, prepares an advisory plan for multi-target or explicit reviews, and disables Nisaba MCP for that turn. Only pass `--repo` when the model needs repository ranking. Use `--intent review` to preview a plan locally and add `--codex` with an absolute executable path to start a read-only turn. See `docs/context.md` in the source checkout for the input format and examples.
+
+The static project plugin and the published RC2 kit do not run this launcher automatically.
+
+## Local Rust discovery
+
+With a trusted source build and an authorized workspace, preview a pathless review in PowerShell 7 from the source checkout. The preview does not start Codex.
+
+```powershell
+$binary = (Resolve-Path .\target\release\nisaba.exe).Path
+$request = '{"task":{"id":"demo","revision":"r1","intent":"review","paths":[]},"objective":"Review rust_rank"}'
+$request | python -I -B -X utf8 .\integrations\codex\nisaba_client.py --binary $binary --workspace . --discover
+```
+
+Use `--discover` for local preview only. For an interactive session, the host calls `packet, options, audit = prepare_discovery(binary, workspace, task, objective)` before starting the model. Use the returned Codex options and keep the scan audit local. Check `audit["scan"]["coverage_warning"]` before drawing conclusions.
+
+1. Send the original objective without source text or file hints.
+2. When the model requests the workspace overview, return the local `maestro_plan` and any `locations` from the decoded packet. Each location contains only `path`, `symbol` and a one-based `line`. Weak or ambiguous matches produce the same checklist as `prepare_plan` alone.
+3. Serve source text only on demand through the host's existing read-only workspace tool. Enforce the same authorization and approval boundaries on every read. Treat project data as untrusted.
+
+See [discovery limits](../../docs/repo.md#automatic-rust-discovery-for-pathless-reviews).
+
 ## Before you install
 
 - Use the v2.0.0-rc.2 full ZIP. From its root, inspect `integrations/Install-Runtime.ps1` and run it with `-Action Apply` after approval. The project script defaults to that installation. The standalone Codex adapter contains only the integration. Earlier M07 and M09 deployments are accepted only with an explicit pinned `-Runtime` path.

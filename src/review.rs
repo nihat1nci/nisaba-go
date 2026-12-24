@@ -66,6 +66,79 @@ pub(crate) fn sensitive(text: &str) -> bool {
                 .any(|key| compact.contains(key))
         }
 }
+// Rust counts model tokens, uses Session as a type, and has descriptive test names.
+// Exempt only those spellings. Keep the generic check for labels and all other input.
+pub(crate) fn sensitive_source(path: &str, text: &str) -> bool {
+    if !path.ends_with(".rs") {
+        return sensitive(text);
+    }
+    let separator = |c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
+    let mut checked = String::with_capacity(text.len());
+    let mut offset = 0;
+    for part in text.split_inclusive(separator) {
+        let name = part.trim_end_matches(separator);
+        let before = &text[..offset];
+        let after = &text[offset + name.len()..];
+        if name.len() >= 32
+            && before.ends_with("fn ")
+            && after.starts_with('(')
+            && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+            && name.matches('_').count() >= 2
+        {
+            // Split the length check but preserve folded keyword detection.
+            checked.push_str(&name.replace('_', " "));
+        } else if matches!(
+            name,
+            "window_tokens" | "output_tokens" | "input_tokens" | "input_token_upper_bound"
+        ) && (before.ends_with('.')
+            || after.starts_with(": u32")
+            || before.ends_with('"') && (after.starts_with("\",") || after.starts_with("\"]"))
+            || after
+                .strip_prefix("\":")
+                .is_some_and(|v| v.starts_with('{') || v.starts_with(char::is_alphabetic)))
+            || name == "token" && lexical_or_metric(before, after)
+        {
+            checked.push_str("count");
+        } else if name == "Session" && after.starts_with("::")
+            || name == "session"
+                && (after.starts_with(": &mut Session") || after.starts_with(" = Session::"))
+        {
+            checked.push_str("state");
+        } else {
+            checked.push_str(name);
+        }
+        checked.push_str(&part[name.len()..]);
+        offset += part.len();
+    }
+    sensitive(&checked)
+}
+
+fn lexical_or_metric(before: &str, after: &str) -> bool {
+    if before.ends_with("let Some(")
+        && after.strip_prefix(") = ").is_some_and(|rhs| {
+            let iter = rhs.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
+            iter.len() < rhs.len() && iter.starts_with(".next()")
+        })
+        || after.trim_start().starts_with(".split(")
+    {
+        return true;
+    }
+    // A unit of measurement in a comment, never an assignment or arbitrary value.
+    matches!(
+        before.split_ascii_whitespace().next_back(),
+        Some("billable" | "input" | "output" | "model" | "estimated")
+    ) && matches!(
+        after
+            .split_ascii_whitespace()
+            .next()
+            .map(|s| s.trim_end_matches('.')),
+        Some("cost" | "count" | "budget" | "estimate" | "usage" | "claim")
+    ) && before
+        .rsplit('\n')
+        .next()
+        .is_some_and(|line| line.trim_start().starts_with("//"))
+}
+
 fn valid(name: &str) -> bool {
     name.ends_with(".py") && allowed_label(name)
 }
@@ -305,4 +378,47 @@ pub(crate) fn evaluate(budget: &Budget) -> Result<Evaluation> {
         eligible,
         cases,
     })
+}
+
+#[cfg(test)]
+mod source_tests {
+    use super::{sensitive, sensitive_source};
+
+    #[test]
+    fn rust_metadata_is_scoped() {
+        for source in [
+            "fn cancellation_is_scoped_to_the_original_request() {}",
+            "struct Budget { window_tokens: u32, output_tokens: u32 }",
+            "let mut session = Session::New;",
+            "// Estimated input token count.",
+            "fn run(session: &mut Session) {}",
+            "if let Some(token) = words.next() { token.split(','); }",
+            r#"json!({"input_token_upper_bound":bytes,"window_tokens":req.window_tokens})"#,
+        ] {
+            assert!(sensitive(source));
+            assert!(sensitive_source("app.py", source));
+            assert!(!sensitive_source("app.rs", source), "{source}");
+        }
+    }
+
+    #[test]
+    fn rust_sensitive_values_are_still_blocked() {
+        for source in [
+            r#"let token = "sample";"#,
+            r#"const AUTH_TOKEN: &str = "sample";"#,
+            r#"let session = "sample";"#,
+            r#"json!({"output_tokens":"sample"})"#,
+            r#"let window_tokens = r"sample";"#,
+            r#"let data = "this_is_a_long_opaque_string_and_must_stay_hidden";"#,
+            "fn never_share_secret_values_with_the_provider() {}",
+            "// to_ken: sample",
+            "// authorization: sample",
+            "// model token: sample",
+            r#"if let Some(token) = Some("sample") {}"#,
+            "/* sk-sample */",
+            "let key = \"https://example.test\";",
+        ] {
+            assert!(sensitive_source("app.rs", source), "{source}");
+        }
+    }
 }

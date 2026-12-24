@@ -24,8 +24,8 @@ from host_cases import exercise_tools
 from startup import command
 
 class Host:
-    def __init__(self, codex, root, env):
-        self.p=subprocess.Popen([codex,"app-server","--listen","stdio://"],env=env,cwd=root,
+    def __init__(self, codex, root, env, *, options=()):
+        self.p=subprocess.Popen([codex,"app-server","--listen","stdio://",*options],env=env,cwd=root,
                stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
         self.i=0
         self.timer=threading.Timer(65,self.p.kill)
@@ -33,6 +33,13 @@ class Host:
         self.events=[]
 
     def call(self,method,**params):
+        reply=self.rpc(method,**params)
+        if reply is None:return
+        if "error" in reply:
+            raise RuntimeError((method,reply["error"]["code"],reply["error"]["message"][:150]))
+        return reply["result"]
+
+    def rpc(self,method,**params):
         assert method in {"initialize","initialized","thread/start","skills/list","mcpServerStatus/list","mcpServer/tool/call"}
         self.i+=1
         req=dict(method=method,params=params)
@@ -49,8 +56,7 @@ class Host:
                 if "id" in r:raise RuntimeError(("unexpected server request",r["method"]))
                 continue
             assert r["id"]==self.i
-            if "error" in r:raise RuntimeError((method,r["error"]["code"],r["error"]["message"][:150]))
-            return r["result"]
+            return r
     def start(self):
         self.call("initialize",clientInfo={"name":"nisaba_local_check","title":"Nisaba local check","version":"0.1.0"},capabilities={"experimentalApi":True})
         self.call("initialized")

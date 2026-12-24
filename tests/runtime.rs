@@ -138,6 +138,9 @@ fn cli_is_closed_and_never_echoes_input_errors() {
     for args in [
         vec!["run", "SENSITIVE"],
         vec!["doctor", "--stdio"],
+        vec!["plan", "--direct"],
+        vec!["plan", "--compact"],
+        vec!["mcp", "--direct", "--direct"],
         vec!["--workspace"],
         vec!["approve"],
         vec![],
@@ -149,6 +152,69 @@ fn cli_is_closed_and_never_echoes_input_errors() {
     let e = refused(call(&dir, &["mcp"], b""));
     assert_eq!(e["error"], "invalid");
     assert!(!e.to_string().contains("SENSITIVE"));
+}
+
+fn mcp_session(flags: &[&str], calls: &[(&str, Value)]) -> Vec<Value> {
+    let fixture: Value = serde_json::from_str(include_str!("fixtures/nee-mcp.json")).unwrap();
+    let mut frames = fixture["requests"].as_array().unwrap()[..3].to_vec();
+    for (i, (name, args)) in calls.iter().enumerate() {
+        frames.push(json!({"jsonrpc":"2.0","id":3+i,"method":"tools/call",
+                            "params":{"name":name,"arguments":args}}));
+    }
+    let input = frames.iter().map(|f| format!("{f}\n")).collect::<String>();
+    let out = call(&project(), flags, input.as_bytes());
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    let rows = serde_json::Deserializer::from_slice(&out.stdout)
+        .into_iter::<Value>()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(rows.len(), 2 + calls.len());
+    rows
+}
+
+#[test]
+fn direct_mcp_hides_and_refuses_maestro_without_granting_other_tools() {
+    let args = json!({"id":"simple","revision":"r1","intent":"review","paths":["cart.py"]});
+    let rows = mcp_session(
+        &["mcp", "--stdio", "--direct", "--compact", "--context"],
+        &[
+            ("nisaba_plan", args.clone()),
+            ("nisaba_simulate", args),
+            ("nisaba_doctor", json!({})),
+        ],
+    );
+    let listed = rows[1]["result"]["tools"].as_array().unwrap();
+    assert_eq!(listed.len(), 4);
+    for name in [
+        "nisaba_doctor",
+        "nisaba_evaluate",
+        "nisaba_review",
+        "nisaba_context",
+    ] {
+        assert!(listed.iter().any(|v| v["name"] == name));
+    }
+    assert_eq!(rows[2]["error"]["code"], -32602);
+    assert_eq!(rows[3]["error"]["code"], -32602);
+    assert_eq!(rows[4]["result"]["isError"], false);
+}
+
+#[test]
+fn compact_mcp_preserves_waves_and_allows_a_full_plan() {
+    let args = json!({"id":"complex","revision":"r1","intent":"review","paths":["a.py","b.py"]});
+    let mut full = args.clone();
+    full["compact"] = json!(false);
+    let rows = mcp_session(
+        &["mcp", "--compact"],
+        &[("nisaba_plan", args), ("nisaba_plan", full)],
+    );
+    let plan = |i: usize| -> Value {
+        serde_json::from_str(rows[i]["result"]["content"][0]["text"].as_str().unwrap()).unwrap()
+    };
+    let (short, long) = (plan(2), plan(3));
+    assert!(short.get("steps").is_none());
+    assert_eq!(long["steps"].as_array().unwrap().len(), 5);
+    assert_eq!(short["waves"], long["waves"]);
+    assert!(short["waves"].is_array());
 }
 
 #[test]

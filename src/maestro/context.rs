@@ -9,10 +9,11 @@ use std::{
     time::Duration,
 };
 
-#[derive(Deserialize, PartialEq, Eq)]
+#[derive(Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 enum Mode {
     Full,
+    #[default]
     Select,
 }
 
@@ -34,6 +35,7 @@ struct Message {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Input {
+    #[serde(default)]
     mode: Mode,
     task: Task,
     objective: String,
@@ -83,6 +85,19 @@ fn module(path: &str) -> String {
         .to_owned()
 }
 
+// Recognize only an unescaped absolute module literal as the first argument.
+// A relative name, expression or indirect reference needs the full file set.
+fn literal_module(tail: &str) -> Option<&str> {
+    let args = tail.trim_start().strip_prefix('(')?.trim_start();
+    let quote = args.chars().next().filter(|&c| matches!(c, '\'' | '"'))?;
+    let (name, rest) = args[1..].split_once(quote)?;
+    (rest.trim_start().starts_with([',', ')'])
+        && name.split('.').all(|part| {
+            !part.is_empty() && part.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+        }))
+    .then_some(name)
+}
+
 struct Source<'a> {
     path: &'a str,
     text: &'a str,
@@ -121,46 +136,72 @@ impl Source<'_> {
     }
 }
 
-// Only explicitly expendable Python evidence can be omitted. Retain ambiguous
+// For Python and logs retain ambiguous
 // blocks, comments, literal text and warnings even if marked optional.
 fn protected(text: &str) -> bool {
-    let lower = text.to_lowercase();
     text.contains(['#', '\'', '"', '`', '\\', ';', '@'])
         || text.lines().any(|line| {
             let line = line.trim();
             line.starts_with("def ") && !line.contains("):")
         })
-        || [
-            "warn",
-            "error",
-            "fail",
-            "panic",
-            "security",
-            "permission",
-            "auth",
-            "access",
-            "guard",
-            "assert",
-            "deny",
-            "danger",
-            "allow",
-            "unsafe",
-            "reject",
-            "block",
-            "require",
-            "must",
-            "admin",
-            "crypto",
-            "policy",
-            "güven",
-            "izin",
-            "uyarı",
-            "hata",
-            "yasak",
-            "kritik",
-        ]
-        .iter()
-        .any(|term| lower.contains(term))
+        || diagnostic(text)
+}
+
+fn diagnostic(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    [
+        "warn",
+        "error",
+        "fail",
+        "panic",
+        "fatal",
+        "critical",
+        "exception",
+        "traceback",
+        "timeout",
+        "denied",
+        "security",
+        "permission",
+        "auth",
+        "access",
+        "guard",
+        "assert",
+        "deny",
+        "danger",
+        "allow",
+        "unsafe",
+        "reject",
+        "block",
+        "require",
+        "must",
+        "admin",
+        "crypto",
+        "policy",
+        "güven",
+        "izin",
+        "uyarı",
+        "hata",
+        "yasak",
+        "kritik",
+    ]
+    .iter()
+    .any(|term| lower.contains(term))
+}
+
+// Match module names in plain paths, grouped imports and mod declarations.
+// Ambiguous names keep every matching module supplied by the host.
+fn rust_imports(text: &str) -> Vec<&str> {
+    let mut names = vec![];
+    for statement in text.split(';') {
+        let mut importing = false;
+        for word in statement.split(|c: char| !c.is_alphanumeric() && c != '_' && c != ':') {
+            if importing || word.contains("::") {
+                names.extend(word.split("::").filter(|s| !s.is_empty()));
+            }
+            importing |= matches!(word, "use" | "mod");
+        }
+    }
+    names
 }
 
 fn sources<'a>(r: &'a Input, query: &BTreeSet<String>, budget: &Budget) -> Result<Vec<Source<'a>>> {
@@ -171,16 +212,21 @@ fn sources<'a>(r: &'a Input, query: &BTreeSet<String>, budget: &Budget) -> Resul
             && optional.len() == r.optional.len()
             && optional
                 .iter()
-                .all(|p| p.ends_with(".py") && r.files.contains_key(*p))
+                .all(|p| (p.ends_with(".py") || p.ends_with(".rs")) && r.files.contains_key(*p))
             && r.first_lines.keys().all(|p| r.files.contains_key(p)),
         Error::Conflict,
     )?;
     let mut rows = vec![];
     let mut modules = BTreeMap::<String, Vec<usize>>::new();
+    let mut rust_modules = BTreeMap::<String, Vec<usize>>::new();
+    let rust_query = crate::repo::rust_terms(&r.objective);
+    let mut unresolved_import = false;
     for (path, text) in &r.files {
         budget.check()?;
         require(
-            review::allowed_label(path) && !review::sensitive(text) && !text.contains('\0'),
+            review::allowed_label(path)
+                && !review::sensitive_source(path, text)
+                && !text.contains('\0'),
             Error::Denied,
         )?;
         let first = *r.first_lines.get(path).unwrap_or(&1);
@@ -188,12 +234,11 @@ fn sources<'a>(r: &'a Input, query: &BTreeSet<String>, budget: &Budget) -> Resul
         let last = first
             .checked_add(text.split_inclusive('\n').count() as u32 - 1)
             .ok_or(Error::Limit)?;
-        let python = path.ends_with(".py");
         let mut keys = terms(path);
         let mut tests = false;
         let mut syntax = false;
         let mut imports = vec![];
-        if python {
+        if path.ends_with(".py") {
             let e = review::Evidence::analyze(path, text, budget)?;
             tests = e.tests > 0
                 || path
@@ -205,6 +250,15 @@ fn sources<'a>(r: &'a Input, query: &BTreeSet<String>, budget: &Budget) -> Resul
                 keys.extend(terms(name));
             }
             imports = e.imports;
+            for loader in ["import_module", "__import__"] {
+                for tail in text.split(loader).skip(1) {
+                    if let Some(name) = literal_module(tail) {
+                        imports.push(name);
+                    } else {
+                        unresolved_import = true;
+                    }
+                }
+            }
             // Keep matches in assignments and other identifier uses as well as declarations.
             keys.extend(terms(text).intersection(query).cloned());
             let m = module(path);
@@ -217,7 +271,33 @@ fn sources<'a>(r: &'a Input, query: &BTreeSet<String>, budget: &Budget) -> Resul
             modules.entry(m).or_default().push(rows.len());
         }
         let required = !optional.contains(path);
-        let score = query.intersection(&keys).count();
+        let (score, protected) = if let Some(stem) = path.strip_suffix(".rs") {
+            let name = stem
+                .strip_suffix("/mod")
+                .unwrap_or(stem)
+                .rsplit('/')
+                .next()
+                .unwrap();
+            rust_modules
+                .entry(name.to_owned())
+                .or_default()
+                .push(rows.len());
+            imports = rust_imports(text);
+            unresolved_import |= text.contains("include!") || text.contains("#[path");
+            tests =
+                path.starts_with("tests/") || stem.ends_with("_test") || text.contains("#[test]");
+            let mut keys = crate::repo::rust_terms(path);
+            keys.extend(crate::repo::rust_terms(text));
+            (
+                rust_query.intersection(&keys).count(),
+                !required && diagnostic(text),
+            )
+        } else {
+            (
+                query.intersection(&keys).count(),
+                !required && protected(text),
+            )
+        };
         rows.push(Source {
             path,
             text,
@@ -229,7 +309,7 @@ fn sources<'a>(r: &'a Input, query: &BTreeSet<String>, budget: &Budget) -> Resul
             required,
             related: false,
             imports,
-            protected: !required && protected(text),
+            protected,
         });
     }
     // Preserve direct dependents and the transitive imports of retained snippets.
@@ -241,8 +321,13 @@ fn sources<'a>(r: &'a Input, query: &BTreeSet<String>, budget: &Budget) -> Resul
         .collect();
     let mut edges = BTreeSet::new();
     for (i, row) in rows.iter().enumerate() {
+        let lookup = if row.path.ends_with(".rs") {
+            &rust_modules
+        } else {
+            &modules
+        };
         for imp in &row.imports {
-            if let Some(indices) = modules.get(*imp) {
+            if let Some(indices) = lookup.get(*imp) {
                 for j in indices {
                     edges.insert((i, *j));
                 }
@@ -250,6 +335,9 @@ fn sources<'a>(r: &'a Input, query: &BTreeSet<String>, budget: &Budget) -> Resul
         }
     }
     let anchors = keep.clone();
+    if unresolved_import {
+        keep.extend(0..rows.len());
+    }
     for &(i, j) in &edges {
         if anchors.contains(&j) {
             keep.insert(i);
@@ -273,14 +361,17 @@ fn sources<'a>(r: &'a Input, query: &BTreeSet<String>, budget: &Budget) -> Resul
     Ok(rows)
 }
 
-// Exact NEE low-risk fixture grammar. Consecutive identical lines retain both
-// their original coordinates and multiplicity. Unknown lines always survive.
+// Only fold plain informational records. Keep diagnostics visible even if a
+// producer logged them at the wrong level.
 fn low_risk(line: &str) -> bool {
-    let raw = line.trim_end_matches(['\n', '\r']);
-    raw == "INFO stock checked"
-        || raw
-            .strip_prefix("DEBUG row ")
-            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    let Some(body) = line
+        .strip_prefix("INFO ")
+        .or_else(|| line.strip_prefix("DEBUG "))
+    else {
+        return false;
+    };
+    let body = body.trim();
+    !body.is_empty() && !protected(body)
 }
 
 fn snippets(row: &Source<'_>, full: bool) -> (Value, usize) {
@@ -357,7 +448,10 @@ impl Core {
         )?;
         let r: Input = serde_json::from_value(value)?;
         let budget = budget.capped(Duration::from_millis(r.task.limits.millis.into()));
-        let p = learning::read_plan(self, &r.task)?;
+        // Local selection needs the validated read scope and budget, not a role graph.
+        learning::require_inspect(&r.task)?;
+        r.task.validate(self.config.execution.max_files)?;
+        let limits = &r.task.limits;
         let remaining = r
             .window_tokens
             .checked_sub(r.output_tokens)
@@ -380,9 +474,9 @@ impl Core {
         let full = r.mode == Mode::Full;
         let mut rows = sources(&r, &query, &budget)?;
         let fallback = !full
-            && !rows
-                .iter()
-                .any(|s| s.score > 0 || (s.required && s.path.ends_with(".py")));
+            && !rows.iter().any(|s| {
+                s.score > 0 || (s.required && (s.path.ends_with(".py") || s.path.ends_with(".rs")))
+            });
         let skill = if r.no_skills
             || full
             || fallback
@@ -445,11 +539,8 @@ impl Core {
         let mut excluded_notes = 0;
         if r.recall {
             // Query the existing local read surface only on explicit request.
-            usage.reserve(&p.limits, 1, 0)?;
-            require(
-                p.limits.tool_calls >= 2 && p.limits.steps >= 2,
-                Error::Limit,
-            )?;
+            usage.reserve(limits, 1, 0)?;
+            require(limits.tool_calls >= 2 && limits.steps >= 2, Error::Limit)?;
             let result = self.recall(
                 json!({"op":"read","kind":"fact","revision":r.task.revision}),
                 &budget,
@@ -470,9 +561,9 @@ impl Core {
         let bytes = u32::try_from(context.len()).map_err(|_| Error::Limit)?;
         // Conservative UTF-8 byte bound for byte-level BPE. No billable token claim.
         require(bytes <= remaining, Error::Limit)?;
-        usage.reserve(&p.limits, 1, bytes)?;
+        usage.reserve(limits, 1, bytes)?;
         let result = json!({"schema":1,"trust":"untrusted_data","context":context,
-            "context_sha256":hash(context.as_bytes()),"sources":receipt,"job_id":p.job_id,
+            "context_sha256":hash(context.as_bytes()),"sources":receipt,"job_id":r.task.job_id(self)?,
             "mode":if full {"full"} else if fallback {"no_signal_full"} else {"select"},
             "skill":skill,"omitted_files":omitted,"irrelevant_facts":excluded_notes,
             "usage":usage,"input_token_upper_bound":bytes,"estimate_method":"utf8_bytes",

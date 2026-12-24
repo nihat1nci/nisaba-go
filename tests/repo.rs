@@ -111,6 +111,74 @@ fn keys_same_length_edits_scope_refresh_revision_and_deletion() {
     assert_eq!(scan(&d)["cache"]["hits"], 2);
 }
 #[test]
+fn coverage_warning_tracks_exclusions_even_on_cache_hits() {
+    let w = Workspace::new();
+    w.put("ledger.py", "def ledger(): pass");
+    w.put("other.py", "pass");
+    let c = w.core();
+    let request = json!({"op":"scan", "query":"ledger", "limit":1});
+    let run = || ask(&c, request.clone()).unwrap();
+    let first = run();
+    assert_eq!(first["indexed"], 2);
+    assert!(first["coverage_warning"].is_null());
+
+    w.put("auth.py", "def hidden_marker(): pass");
+    let filtered = run();
+    assert_eq!(filtered["cache"]["hits"], 2);
+    assert_eq!(filtered["indexed"], 2);
+    assert_eq!(filtered["files"], first["files"]);
+    assert!(filtered["coverage_warning"].is_string());
+    assert!(!filtered.to_string().contains("auth.py"));
+    assert!(!filtered.to_string().contains("hidden_marker"));
+    fs::remove_file(w.0.join("auth.py")).unwrap();
+    assert!(run()["coverage_warning"].is_null());
+
+    w.put("other.py", "api_key = 'private_marker'");
+    let redacted = run();
+    assert_eq!(redacted["indexed"], 1);
+    assert_eq!(redacted["coverage_warning"], filtered["coverage_warning"]);
+    assert!(!redacted.to_string().contains("other.py"));
+    assert!(!redacted.to_string().contains("private_marker"));
+}
+#[test]
+fn rust_definitions_outrank_imports_and_repeated_uses() {
+    let w = Workspace::new();
+    w.put(
+        "src/ledger.rs",
+        "use std::io;\npub(crate) async fn load_ledger() {}",
+    );
+    w.put("src/api.rs", "use crate::ledger::load_ledger;");
+    w.put("src/bridge.rs", "mod ledger;");
+    w.put(
+        "src/view.rs",
+        "fn show() {\n    ledger::read();\n".repeat(8),
+    );
+    w.put("src/model.rs", "pub struct LedgerEntry;");
+    w.put("src/unrelated.rs", "// load_ledger\npub fn new() {}");
+    let c = w.core();
+    let request = json!({"op":"scan", "query":"load_ledger in Rust"});
+    let first = ask(&c, request.clone()).unwrap();
+    let files = first["files"].as_array().unwrap();
+    assert_eq!(files[0]["path"], "src/ledger.rs");
+    assert_eq!(files[0]["context"]["line"], 2);
+    assert_eq!(files[1]["path"], "src/api.rs");
+    let score = |path: &str| {
+        files.iter().find(|f| f["path"] == path).unwrap()["context"]["score"]
+            .as_u64()
+            .unwrap()
+    };
+    assert!(score("src/ledger.rs") > score("src/api.rs"));
+    assert!(score("src/model.rs") > score("src/view.rs"));
+    assert_eq!(score("src/bridge.rs"), score("src/view.rs"));
+    assert_eq!(score("src/unrelated.rs"), 0);
+    assert!(first.get("excerpts").is_none() && first.get("locations").is_none());
+    assert!(!first.to_string().contains("use std::io"));
+    let warm = ask(&c, request).unwrap();
+    assert_eq!(warm["files"], first["files"]);
+    assert_eq!(warm["cache"]["hits"], 6);
+}
+
+#[test]
 fn nested_ignores_links_binary_secrets_and_unicode() {
     let w = Workspace::new();
     w.put(
@@ -192,12 +260,14 @@ fn relevance_beats_incidental_mentions_and_ties_are_stable() {
     w.put("z.py", "def ledger(): pass");
     w.put("tests/test_z.py", "def test_ledger(): pass");
     w.put("a.py", "ledger()");
+    w.put("tests/zz.rs", "fn ledger() {}");
     w.put("b.ts", "export function irrelevant() {}");
     let c = w.core();
     let r = scan(&c);
     assert_eq!(r["files"][0]["path"], "z.py");
     assert_eq!(r["files"][1]["path"], "tests/test_z.py");
-    assert_eq!(r["files"][2]["path"], "a.py");
+    assert_eq!(r["files"][2]["path"], "tests/zz.rs");
+    assert_eq!(r["files"][3]["path"], "a.py");
     assert_eq!(r["files"], scan(&c)["files"]);
 }
 #[cfg(unix)]

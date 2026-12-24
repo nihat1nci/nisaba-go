@@ -212,9 +212,13 @@ fn price(plan: &Plan, bytes: usize) -> Result<Usage> {
     Ok(cost)
 }
 
-pub(super) fn read_plan(core: &Core, task: &Task) -> Result<Plan> {
+pub(super) fn require_inspect(task: &Task) -> Result<()> {
     label(&task.revision)?;
-    require(task.intent == Intent::Inspect, Error::Denied)?;
+    require(task.intent == Intent::Inspect, Error::Denied)
+}
+
+fn read_plan(core: &Core, task: &Task) -> Result<Plan> {
+    require_inspect(task)?;
     let p = plan(core, task, &Profile::offline())?;
     require(
         p.steps.len() == 1

@@ -71,6 +71,29 @@ fn archived_stdio_round_trip_matches_except_documented_metadata() {
         assert!(!desc.as_str().unwrap().is_empty());
         golden[1]["result"]["tools"][i]["description"] = desc.clone();
     }
+    // Keep the archived M01 contract intact except for the added validation hints.
+    let files = &mut actual[1]["result"]["tools"][1]["inputSchema"]["properties"]["files"];
+    let labels = files
+        .as_object_mut()
+        .unwrap()
+        .remove("propertyNames")
+        .unwrap();
+    assert_eq!(labels["maxLength"], 160);
+    assert!(labels["pattern"].as_str().unwrap().ends_with(r"\.py$"));
+    let snippet = files["additionalProperties"].as_object_mut().unwrap();
+    assert_eq!(snippet.remove("x-maxUtf8Bytes"), Some(json!(8192)));
+    assert!(
+        snippet
+            .remove("description")
+            .unwrap()
+            .as_str()
+            .unwrap()
+            .contains("UTF-8")
+    );
+    assert_eq!(
+        snippet.remove("allOf").unwrap()[0]["then"]["maxLength"],
+        4096
+    );
     for item in &mut actual[2..4] {
         let text = &mut item["result"]["content"][0]["text"];
         *text = serde_json::from_str(text.as_str().unwrap()).unwrap();
@@ -117,6 +140,31 @@ fn lifecycle_is_ordered_and_version_negotiation_is_bounded() {
         let report: Value =
             serde_json::from_str(r[5]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
         assert_eq!(report["network"], false);
+    }
+}
+
+#[test]
+fn review_limits_apply_to_utf8_bytes_and_relative_python_labels() {
+    let mut msgs = ready();
+    let cases = [
+        ("pkg/a.py", ".".repeat(8192), false),
+        ("a.py", "ğ".repeat(4096), false),
+        ("a.py", "ğ".repeat(4100), true),
+        ("a.py", "ğ".repeat(4095) + "ab", false),
+        ("a.py", "ğ".repeat(4095) + "abc", true),
+        ("a.js", "pass".into(), true),
+    ];
+    for (i, (label, code, _)) in cases.iter().enumerate() {
+        msgs.push(call(
+            10 + i,
+            "nisaba_review",
+            json!({"objective":"inspect","files":{(*label):code}}),
+        ));
+    }
+    let replies = exchange(&msgs);
+    assert_eq!(replies.len(), cases.len() + 1);
+    for (reply, (_, _, refused)) in replies[1..].iter().zip(cases) {
+        assert_eq!(reply["result"]["isError"], refused);
     }
 }
 
@@ -201,6 +249,78 @@ fn maestro_mcp_matches_cli_contract_and_cannot_grant_or_persist() {
     for r in &responses[3..] {
         assert_eq!(r["result"]["isError"], true)
     }
+}
+
+#[test]
+fn compact_plan_keeps_identity_schedule_and_safety_gates() {
+    let mut msgs = ready();
+    let mut task = json!({"id":"demo","revision":"r1","intent":"change","paths":["app.py"]});
+    msgs.push(call(10, "nisaba_plan", task.clone()));
+    task["compact"] = json!(true);
+    msgs.push(call(11, "nisaba_plan", task.clone()));
+    msgs.push(call(12, "nisaba_simulate", task.clone()));
+    task["compact"] = json!("true");
+    msgs.push(call(13, "nisaba_plan", task));
+    let replies = exchange(&msgs);
+    let text = |i: usize| replies[i]["result"]["content"][0]["text"].as_str().unwrap();
+    let full: Value = serde_json::from_str(text(1)).unwrap();
+    let brief: Value = serde_json::from_str(text(2)).unwrap();
+    assert!(text(2).len() < text(1).len());
+    for field in ["job_id", "binding", "intent", "waves", "limits", "reason"] {
+        assert_eq!(brief[field], full[field]);
+    }
+    assert_eq!(brief["requires_approval"], json!(["build_fix"]));
+    assert_eq!(brief["unsupported"], json!(["build_fix"]));
+    assert!(brief.get("steps").is_none());
+    for reply in &replies[3..] {
+        assert_eq!(reply["result"]["isError"], true);
+    }
+}
+
+#[test]
+fn compact_context_returns_the_exact_packet_without_receipt() {
+    let mut msgs = ready();
+    msgs.push(json!({"id":9,"jsonrpc":"2.0","method":"tools/list"}));
+    let mut req = json!({
+        "task":{"id":"demo","revision":"r1","intent":"inspect","paths":["app.py","misc.py"]},
+        "files":{"app.py":"def total(): return 1","misc.py":"def draw(): pass"},
+        "messages":[{"role":"user","text":"Preserve Unicode ✓"}],"objective":"total",
+        "window_tokens":64000,"output_tokens":512,"optional":["misc.py"]
+    });
+    msgs.push(call(10, "nisaba_context", req.clone()));
+    req["compact"] = json!(true);
+    msgs.push(call(11, "nisaba_context", req.clone()));
+    req["compact"] = Value::Null;
+    msgs.push(call(12, "nisaba_context", req));
+    let mut out = Vec::new();
+    mcp::serve(&core().with_context(), Cursor::new(lines(&msgs)), &mut out).unwrap();
+    let replies = responses(&out);
+    let tools = replies[1]["result"]["tools"].as_array().unwrap();
+    for tool in tools {
+        let schema = &tool["inputSchema"];
+        let compact = &schema["properties"]["compact"];
+        if tool["name"] == "nisaba_plan" || tool["name"] == "nisaba_context" {
+            assert_eq!(compact, &json!({"type":"boolean","default":false}));
+        } else {
+            assert!(compact.is_null());
+        }
+        if tool["name"] == "nisaba_context" {
+            assert_eq!(schema["properties"]["mode"]["default"], "select");
+            assert!(
+                !schema["required"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!("mode"))
+            );
+        }
+    }
+    let text = |i: usize| replies[i]["result"]["content"][0]["text"].as_str().unwrap();
+    let receipt: Value = serde_json::from_str(text(2)).unwrap();
+    assert_eq!(receipt["mode"], "select");
+    assert_eq!(receipt["omitted_files"], 1);
+    assert_eq!(receipt["context"], text(3));
+    assert!(text(3).len() < text(2).len());
+    assert_eq!(replies[4]["result"]["isError"], true);
 }
 
 #[test]
