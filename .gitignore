@@ -1,0 +1,14 @@
+# Local records and build output
+/artifacts/
+/.nisaba/*
+!/.nisaba/progress.md
+/target/
+
+# Local credentials
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx

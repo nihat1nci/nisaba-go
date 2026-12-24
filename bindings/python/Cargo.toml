@@ -1,0 +1,18 @@
+[package]
+name = "nisaba-python"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+name = "nisaba_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+nisaba-core = { path = "../.." }
+pyo3 = { version = "=0.30.1", default-features = false, features = ["macros", "abi3-py311", "generate-import-lib"] }
+
+[lints.rust]
+unsafe_code = "forbid"

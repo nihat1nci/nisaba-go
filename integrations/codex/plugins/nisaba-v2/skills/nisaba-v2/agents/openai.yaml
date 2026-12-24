@@ -1,0 +1,6 @@
+interface:
+  display_name: "Nisaba Maestro"
+  short_description: "Plan work, select context and review local evidence"
+  default_prompt: "Use $nisaba-v2 to plan my review and check the relevant tests."
+policy:
+  allow_implicit_invocation: false

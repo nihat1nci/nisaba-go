@@ -1,0 +1,11 @@
+# Optional project-local nisaba.toml. Unknown or elevated settings are refused.
+schema = 1
+
+[security]
+network = "deny"
+require_write_approval = true
+
+[execution]
+timeout_ms = 2000
+max_frame_bytes = 65536
+max_files = 12

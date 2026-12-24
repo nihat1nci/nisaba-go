@@ -1,0 +1,9 @@
+{
+  "name": "nisaba-v2",
+  "version": "0.1.0",
+  "description": "Plan, review and resume with a separately approved Nisaba project MCP server.",
+  "author": {
+    "name": "Nisaba"
+  },
+  "license": "Apache-2.0"
+}

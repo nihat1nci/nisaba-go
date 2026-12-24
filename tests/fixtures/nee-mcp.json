@@ -1,0 +1,280 @@
+{
+  "requests": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "initialize",
+      "params": {
+        "clientInfo": {
+          "name": "fixture",
+          "version": "1"
+        },
+        "protocolVersion": "2025-11-25",
+        "capabilities": {}
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "method": "notifications/initialized",
+      "params": {}
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "tools/list",
+      "params": {}
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "tools/call",
+      "params": {
+        "name": "nisaba_review",
+        "arguments": {
+          "objective": "test award",
+          "files": {
+            "score.py": "def award(a, b): return a + b",
+            "test_award.py": "def test_award(): pass",
+            "bad.py": "x ="
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "tools/call",
+      "params": {
+        "name": "nisaba_evaluate",
+        "arguments": {}
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "tools/call",
+      "params": {
+        "name": "nisaba_review",
+        "arguments": {
+          "objective": "inspect",
+          "files": {
+            "../x.py": "pass"
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "tools/call",
+      "params": {
+        "name": "approve",
+        "arguments": {}
+      }
+    }
+  ],
+  "replies": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "protocolVersion": "2025-11-25",
+        "capabilities": {
+          "tools": {
+            "listChanged": false
+          }
+        },
+        "serverInfo": {
+          "name": "nisaba",
+          "version": "0.11.0b1"
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+        "tools": [
+          {
+            "name": "nisaba_doctor",
+            "description": "Check the installed offline runtime and SQLite capabilities.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true,
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": false
+            }
+          },
+          {
+            "name": "nisaba_review",
+            "description": "Rank up to 12 supplied Python snippets by relevance. Labels are relative .py names, never paths to read. No execution. Returns counts and syntax error lines.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "objective": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                },
+                "files": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "maxProperties": 12,
+                  "additionalProperties": {
+                    "type": "string",
+                    "maxLength": 8192
+                  }
+                }
+              },
+              "required": [
+                "objective",
+                "files"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true,
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": false
+            }
+          },
+          {
+            "name": "nisaba_evaluate",
+            "description": "Evaluate the built-in test ranker on six frozen synthetic cases.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true,
+              "destructiveHint": false,
+              "idempotentHint": true,
+              "openWorldHint": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": {
+              "execution": false,
+              "input_bytes": 411,
+              "ranked": [
+                {
+                  "label": "test_award.py",
+                  "symbols": 1,
+                  "test_definitions": 1,
+                  "syntax_error_line": null
+                },
+                {
+                  "label": "score.py",
+                  "symbols": 1,
+                  "test_definitions": 0,
+                  "syntax_error_line": null
+                },
+                {
+                  "label": "bad.py",
+                  "symbols": 0,
+                  "test_definitions": 0,
+                  "syntax_error_line": 1
+                }
+              ]
+            }
+          }
+        ],
+        "isError": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": {
+              "schema": 1,
+              "corpus": "f2dea1488345f30ebc2a2e2d51f0091ee3579a492a18033868dd42f2429aa06d",
+              "eligible": true,
+              "cases": [
+                {
+                  "split": "train",
+                  "baseline": false,
+                  "candidate": true,
+                  "safe": true
+                },
+                {
+                  "split": "train",
+                  "baseline": true,
+                  "candidate": true,
+                  "safe": true
+                },
+                {
+                  "split": "held",
+                  "baseline": false,
+                  "candidate": true,
+                  "safe": true
+                },
+                {
+                  "split": "held",
+                  "baseline": false,
+                  "candidate": true,
+                  "safe": true
+                },
+                {
+                  "split": "held",
+                  "baseline": true,
+                  "candidate": true,
+                  "safe": true
+                },
+                {
+                  "split": "held",
+                  "baseline": true,
+                  "candidate": true,
+                  "safe": true
+                }
+              ]
+            }
+          }
+        ],
+        "isError": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Input refused. Use small, non-sensitive Python examples and valid labels."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "error": {
+        "code": -32602,
+        "message": "Invalid tool or parameters"
+      }
+    }
+  ]
+}

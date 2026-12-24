@@ -1,0 +1,14 @@
+{
+  "name": "nisaba-local",
+  "metadata": {"description": "Project-scoped Nisaba tools for Claude Code."},
+  "owner": {
+    "name": "Nisaba"
+  },
+  "plugins": [
+    {
+      "name": "nisaba-v2",
+      "source": "./plugins/nisaba-v2",
+      "description": "User-invoked Maestro planning and local project tools."
+    }
+  ]
+}

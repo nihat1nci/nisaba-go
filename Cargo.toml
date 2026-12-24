@@ -1,0 +1,39 @@
+[workspace]
+members = [".", "bindings/python"]
+default-members = ["."]
+resolver = "3"
+
+[package]
+name = "nisaba-core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "Apache-2.0"
+publish = false
+
+[[bin]]
+name = "nisaba"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+sha2 = "=0.10.9"
+toml = { version = "=0.9.8", default-features = false, features = ["std", "parse", "serde"] }
+
+[target.'cfg(windows)'.dependencies]
+winapi-util = "=0.1.11"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+strip = true
+# Smaller Windows binary. Recheck process creation and MCP startup on every release.
+opt-level = "s"
+# Keep the normal release partition count and leave forced ThinLTO off.
+codegen-units = 16
+
+# The isolated memory worker verifies the entire embedded runtime on each call.
+[profile.release.package.sha2]
+opt-level = 3

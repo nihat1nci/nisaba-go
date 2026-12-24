@@ -1,0 +1,6 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "nisaba-v2",
+  "version": "0.1.0",
+  "description": "Plan and check local tasks with Nisaba Maestro. The trusted project supplies the MCP connection."
+}
