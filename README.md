@@ -38,7 +38,9 @@ The verifier depends on both reviews. The default simulator runs the five roles 
 
 ## Quick start
 
-**Private Windows beta.** Start with Windows 11 x64, 64-bit Windows PowerShell 5.1 or PowerShell 7.4+ and one supported CLI. The Windows kit includes its own Python interpreter and Rust module. Keep the client closed during setup.
+**[v2.0.0-rc.2 pre-release](https://github.com/nihat1nci/nisaba-go/releases/tag/v2.0.0-rc.2)** · [Download the Windows x64 ZIP](https://github.com/nihat1nci/nisaba-go/releases/download/v2.0.0-rc.2/Nisaba-v2.0.0-rc.2-windows-x64.zip) · [SHA-256 checksum](https://github.com/nihat1nci/nisaba-go/releases/download/v2.0.0-rc.2/Nisaba-v2.0.0-rc.2-windows-x64.zip.sha256)
+
+Start with Windows 11 x64, 64-bit Windows PowerShell 5.1 or PowerShell 7.4+ and one supported CLI. The Windows kit includes its own Python interpreter and Rust module. Keep the client closed during setup.
 
 ### Connect from a trusted nisaba-go checkout
 
@@ -72,7 +74,7 @@ From a **nisaba-go** checkout, follow the [verified Windows extraction steps](wi
 Get-FileHash .\Nisaba-v2.0.0-rc.2-windows-x64.zip -Algorithm SHA256
 ```
 
-Match the hash against a trusted release digest obtained separately. Stop on a mismatch. Extract to a new, empty local folder outside your project. Keep that folder for future checks and removal. The local beta certificate has no public trust chain or timestamp. Respect machine policy. Never disable security controls to install.
+Match the hash against a trusted release digest obtained separately. Stop on a mismatch. Extract to a new, empty local folder outside your project. Keep that folder for future checks and removal. The local signing certificate has no public trust chain or timestamp. Respect machine policy. Never disable security controls to install.
 
 ### 2. Connect one project
 

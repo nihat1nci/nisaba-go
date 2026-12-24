@@ -1,6 +1,8 @@
 # Windows x64 · v2.0.0-rc.2
 
-The [signed Windows kit](Nisaba-v2.0.0-rc.2-windows-x64.zip) includes the runtime, three project adapters, installation and removal commands, licenses and the software bill of materials. The files at the top of the repository are for building Nisaba. Run the installer from the **extracted Windows kit**.
+[Release notes](https://github.com/nihat1nci/nisaba-go/releases/tag/v2.0.0-rc.2) · [Windows x64 ZIP](https://github.com/nihat1nci/nisaba-go/releases/download/v2.0.0-rc.2/Nisaba-v2.0.0-rc.2-windows-x64.zip) · [SHA-256 checksum](https://github.com/nihat1nci/nisaba-go/releases/download/v2.0.0-rc.2/Nisaba-v2.0.0-rc.2-windows-x64.zip.sha256)
+
+The [Windows kit](Nisaba-v2.0.0-rc.2-windows-x64.zip) includes the runtime, three project adapters, installation and removal commands, licenses and the software bill of materials. The files at the top of the repository are for building Nisaba. Run the installer from the **extracted Windows kit**.
 
 ## Connect from a trusted Git checkout
 
@@ -12,7 +14,7 @@ Close the client and run this command in the **repository root** with your proje
 
 ## Verify the download manually
 
-The expected SHA-256 for this private test build is `ae45c368d162482f51ef26ac6c4f8eb08b7c0aa1c969e5caa445959d92ee0913`. Confirm this value through a trusted release channel. A checksum from a compromised copy of the repository cannot authenticate that same copy.
+The expected SHA-256 for this pre-release is `ae45c368d162482f51ef26ac6c4f8eb08b7c0aa1c969e5caa445959d92ee0913`. Confirm this value through a trusted release channel. The kit uses a locally signed file inventory. Windows may not trust the publisher. A checksum from a compromised copy of the repository cannot authenticate that same copy.
 
 Open PowerShell at the root of the Git checkout. The commands below verify the kit, extract it to a fresh directory inside your local profile and switch to the extracted kit.
 

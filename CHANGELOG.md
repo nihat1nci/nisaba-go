@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0-rc.2 · 24 December 2026 · private candidate
+## 2.0.0-rc.2 · 24 December 2026 · [public pre-release](https://github.com/nihat1nci/nisaba-go/releases/tag/v2.0.0-rc.2)
 
 - Keep memory reads and skill editing independent of the calling client's build directory. Use a fresh working directory for each request under the validated local user profile. Retain the two-second default budget, 37 file checks and separate worker.
 - Restore RC1 through the project rollback mechanism. No global TEMP or TMP setting changes.

@@ -1,4 +1,4 @@
-Nisaba v2.0.0-rc.2 | Windows x64 | Özel beta
+Nisaba v2.0.0-rc.2 | Windows x64 | Ön sürüm
 
 Windows PowerShell 5.1 (64 bit) veya PowerShell 7.4+ ve seçtiğiniz istemci
 gerekir. Kurum politikanız yerel betiğe izin vermiyorsa durun. Yetki, güven
@@ -18,7 +18,7 @@ Açılan klasörde proje yolunu değiştirin. Yalnızca bir satırı çalıştı
   .\Install-Nisaba.ps1 -Client gemini -Workspace 'D:\Work\Example'
 
 Kurucu imzalı dosya listesini ve SHA-256 değerlerini yerel olarak doğrular.
-Sabitlenmiş beta imzası genel yayıncı güveni veya zaman damgası sağlamaz.
+Yerel paket imzası genel yayıncı güveni veya zaman damgası sağlamaz.
 Önizlemede yolları ve MCP komutunu inceleyin. Projeye güveniyorsanız ve
 değişiklikleri kabul ediyorsanız YES yazın. Diğer yanıtlar iptal eder.
 İstemciyi yeniden açın. Proje ve MCP iznini istemcide ayrıca onaylayın.

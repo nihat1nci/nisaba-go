@@ -1,4 +1,4 @@
-# Nisaba for Codex · Windows x64 local beta
+# Nisaba for Codex · Windows x64 pre-release
 
 From the verified full ZIP root, run `.\Install-Nisaba.ps1 -Client codex -Workspace 'D:\Work\Example'`. Review the preview and enter `YES` only for a trusted project. Approve the server separately in the client. The following manual steps are for individual adapter operations. See the full kit's `README.txt` for upgrades and rollback.
 

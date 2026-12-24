@@ -1,4 +1,4 @@
-# Nisaba for Claude Code · Windows x64 private beta
+# Nisaba for Claude Code · Windows x64 pre-release
 
 From the verified full ZIP root, run `.\Install-Nisaba.ps1 -Client claude -Workspace 'D:\Work\Example'`. Review the preview and enter `YES` only for a trusted project. Approve the server separately in the client. The following manual steps are for individual adapter operations. See the full kit's `README.txt` for upgrades and rollback.
 
@@ -6,7 +6,7 @@ Nisaba adds a user-invoked Maestro skill and an approved project MCP server. The
 
 ## Check the package
 
-Use a trusted local folder outside the project. Verify the ZIP against a trusted copy of its SHA-256 before extraction. This is a locally signed private build with no public trust or timestamp. Keep all Windows protections and trust settings intact. Use 64-bit Windows PowerShell 5.1 or PowerShell 7.4+. No separate Python or Rust install is needed.
+Use a trusted local folder outside the project. Verify the ZIP against a trusted copy of its SHA-256 before extraction. The file inventory uses a local signing certificate with no public trust chain or timestamp. Keep all Windows protections and trust settings intact. Use 64-bit Windows PowerShell 5.1 or PowerShell 7.4+. No separate Python or Rust install is needed.
 
 From the extracted v2.0.0-rc.2 directory, run the preview, inspect its path, then run Apply only if you approve.
 

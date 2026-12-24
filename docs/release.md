@@ -1,6 +1,6 @@
 # Windows release candidate
 
-**Kit 2.0.0-rc.2** targets Windows 11 x64. The proposed tag is `v2.0.0-rc.2`. The existing Rust crates, host plugins and protocol client retain their independent 0.1.0 metadata. Each kit has a distinct installation directory. See the [client matrix and quick start](../README.md) and [security limits](../SECURITY.md).
+**Kit 2.0.0-rc.2** targets Windows 11 x64. The [v2.0.0-rc.2 pre-release](https://github.com/nihat1nci/nisaba-go/releases/tag/v2.0.0-rc.2) includes the Windows ZIP and its SHA-256 checksum. The existing Rust crates, host plugins and protocol client retain their independent 0.1.0 metadata. Each kit has a distinct installation directory. See the [client matrix and quick start](../README.md) and [security limits](../SECURITY.md).
 
 ## What carries over
 
@@ -31,7 +31,7 @@ Check 14 memory tests, six ordered search results and ten editor tests plus roll
 
 Measure cold process creation through initialization, tool listing and doctor separately from warm requests, installation and host discovery. Use a fresh local profile for each client. Compare the full and selected input on 16 paired fixtures with local tokenizers. For scaling, keep the 360 baseline requests and run 540 additional requests across 8, 64 and 240 files. Report nearest-rank p95 alongside medians, CPU and working set. Compare approved note reads with M11 in alternating seeded order and count child processes. Results are specific to one machine, with synthetic work and zero model calls.
 
-The release evidence lives outside the signed ZIP to avoid a circular checksum. The source tree contains the build recipe in docs/distribution.md, frozen dependencies, benchmarks and the summary of reused components above. The [Windows guide](../windows/README.md) records the expected archive digest. Distribution beyond private testing needs owner review and separate publication approval.
+The release evidence lives outside the signed ZIP to avoid a circular checksum. The source tree contains the build recipe in docs/distribution.md, frozen dependencies, benchmarks and the summary of reused components above. The [Windows guide](../windows/README.md) records the expected archive digest. The ZIP retains its original signed inventory. Some documents inside it refer to the earlier private test phase.
 
 ## Notices
 

@@ -1,4 +1,4 @@
-# Windows x64 private beta distribution
+# Windows x64 pre-release distribution
 
 The supported local kit contains Codex, Claude Code and Gemini CLI project adapters, their skills and optional native integration layouts, the pinned Rust module, the isolated interpreter and the original memory snapshot. See [installation and removal](../integrations/README.windows.txt). No hosted build, auto-update, download script, elevated step, credential, telemetry or resident service is involved. Other platforms and architectures await their own builds and clean tests.
 
