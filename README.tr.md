@@ -24,6 +24,32 @@ Bir iade hatasını araştırıyorsun. Elinde bir işlev, iki test ve 1.900 sat�
 
 **Windows 11 x64 özel beta · v2.0.0-rc.2.** 64 bit Windows PowerShell 5.1 veya PowerShell 7.4+ ve seçtiğin istemci gerekli. Python ve Rust çalışma bileşenleri pakette.
 
+### GitHub kopyasından hızlı kurulum
+
+**Kişisel sertifika veya ayrı bir Python kurulumu gerekmiyor.** Önce `nisaba-go` kopyasının kaynağını doğrula. İstemciyi kapatıp depo kökünde PowerShell aç. Var olan bir proje seç. İstemci adı `codex`, `claude` veya `gemini` olabilir.
+
+```powershell
+$client = 'codex'
+$project = 'D:\Work\Example'
+.\Connect-Nisaba.ps1 -Client $client -Workspace $project -Memory -Repository
+```
+
+Bu komut proje becerisini kurar ve yerel Rust çekirdeğine sekiz araç bağlar. `-Memory` yerel notları okuma, `-Repository` proje dosyalarını tarama izni verir. İstemediğin seçeneği çıkar. Her istemcinin notları ayrı tutulur. Not yazmak ve [beceri incelemesini](docs/learning.md) açmak ayrı izin gerektirir.
+
+Komut ZIP ve kurucu özetlerini denetler. Kurucu imzalı dosya listesini doğrular. Yolları ve izinleri inceleyip kabul ediyorsan `YES` yaz. İptal edersen çıkarılan paket kalır, proje değişmez. Yerel bağlantı başarılıysa `Connection` alanında `ready` görünür. İstemciyi açıp proje güvenini ve MCP izinlerini ayrıca değerlendir. Windows çalıştırmayı engellerse dur. Sertifika yükleme veya güvenlik ayarlarını gevşetme.
+
+**Codex ve Gemini aynı projede çalışacaksa** Gemini, Codex’in proje becerisini de görebilir. İlk kurulumda Codex komutuna `-Plugin` ekle. Bu seçenek yalnızca MCP bağlantısını kurar. Ardından [Codex eklentisini](integrations/codex/README.md#native-plugin-option) doğrulanmış paketten yükle. Böylece Gemini yalnızca kendi Nisaba becerisini görür. Claude ve Gemini için yukarıdaki komutu ilgili istemci adıyla çalıştır.
+
+```powershell
+$kit = "$env:LOCALAPPDATA\NisabaKits\v2.0.0-rc.2"
+codex plugin marketplace add "$kit\integrations\codex"
+codex plugin add nisaba-v2@nisaba-local
+```
+
+Mevcut proje becerisinden eklentiye geçmeden önce kaldırma ve yeniden kurulum adımlarını incele. Yönetilen dosyaları elle değiştirme.
+
+### Yalnızca ZIP aldıysan
+
 1. `nisaba-go` kopyasındaki [windows dizinini](windows/README.md) veya sana verilen ZIP’in bulunduğu klasörü aç. `Get-FileHash .\Nisaba-v2.0.0-rc.2-windows-x64.zip -Algorithm SHA256` sonucunu ayrı bir güvenilir kaynaktan aldığın özetle karşılaştır. Eşleşmiyorsa dur.
 2. Windows ZIP’ini proje dışında yeni ve boş bir klasöre çıkar. İstemciyi kapat. PowerShell’i çıkardığın paketin kökünde aç. Yerel beta imzası genel yayıncı güveni sağlamaz. Güvenlik ayarlarını değiştirme.
 3. Proje yolunu mevcut bir klasörle değiştir. İstemci için `codex`, `claude` veya `gemini` seç.
@@ -59,13 +85,13 @@ Plan sırasıyla planlayıcı, uygulayıcı, güvenlik inceleyicisi, doğrulayı
 
 16 yerel örnekte `o200k_base` ile ölçülen toplam girdi 38.667 tokendan 15.509’a indi. Bu örneklerde azalma %59,9 oldu. Zorunlu uzun dosyanın 12.231 tokenı aynen korundu. Küçük görev 203 tokenda kaldı. Sonuçlar fatura, yanıt kalitesi ya da model hızı tahmini sağlamaz.
 
-[Codex CLI](integrations/codex/README.md) 0.180.0-alpha.5 üzerinde sekiz araç App Server ile sınandı. [Claude Code](integrations/claude/README.md) 2.1.358 ve [Gemini CLI](integrations/gemini/README.md) 0.74.1 üzerinde istemci keşfi ve bağlantı, ayrıca aynı ayarlarla bağımsız yerel araç çağrıları sınandı. Canlı model görüşmeleri ve diğer işletim sistemleri doğrulanmadı.
+[Codex CLI](integrations/codex/README.md) 0.180.0-alpha.5 üzerinde sekiz araç App Server ile sınandı. [Claude Code](integrations/claude/README.md) 2.1.358 ve [Gemini CLI](integrations/gemini/README.md) 0.74.1 üzerinde istemci keşfi ve bağlantı, ayrıca aynı ayarlarla bağımsız yerel araç çağrıları sınandı. Canlı Codex testinde model `nisaba_plan` aracını çağırdı. İş kimliği, bağlama değeri ve beş rol yerel çekirdek sonucuyla eşleşti. Claude ve Gemini ile canlı model görüşmeleri ve diğer işletim sistemleri henüz doğrulanmadı.
 
 ## Denetim sende
 
 Bellek ve depo taraması başlangıçta kapalı. Kurulumda `-Memory` ve `-Repository` seçeneklerini ihtiyaç duyduğunda ekle. Notlar ve yedekler şifrelenmez. Bir modelle paylaşacağın bağlamı gözden geçir. Merkezi sunucu, arka plan hizmeti ve otomatik eğitim yoktur.
 
-İstemci kapalıyken aynı paket dizininde aşağıdaki işlemlerden birini seç. Yükseltmede tutmak istediğin izinleri yeniden belirt.
+İstemciyi kapat ve çıkarılan paketin dizinini aç. Hızlı kurulum kullandıysan önce `Set-Location "$env:LOCALAPPDATA\NisabaKits\v2.0.0-rc.2"` çalıştır. Aşağıdaki işlemlerden birini seç. Yükseltmede tutmak istediğin izinleri yeniden belirt.
 
 ```powershell
 .\Install-Nisaba.ps1 -Client $client -Workspace $project -Action Upgrade

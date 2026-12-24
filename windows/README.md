@@ -2,7 +2,15 @@
 
 The [signed Windows kit](Nisaba-v2.0.0-rc.2-windows-x64.zip) includes the runtime, three project adapters, installation and removal commands, licenses and the software bill of materials. The files at the top of the repository are for building Nisaba. Run the installer from the **extracted Windows kit**.
 
-## Verify the download
+## Connect from a trusted Git checkout
+
+Close the client and run this command in the **repository root** with your project path. It verifies and extracts the bundled ZIP, asks for approval and checks the connection. No personal certificate is required. These flags allow memory reads and repository scanning. See the [multi-client instructions](../README.md#connect-from-a-trusted-nisaba-go-checkout) before using Codex and Gemini together.
+
+```powershell
+.\Connect-Nisaba.ps1 -Client codex -Workspace 'D:\Work\Example' -Memory -Repository
+```
+
+## Verify the download manually
 
 The expected SHA-256 for this private test build is `ae45c368d162482f51ef26ac6c4f8eb08b7c0aa1c969e5caa445959d92ee0913`. Confirm this value through a trusted release channel. A checksum from a compromised copy of the repository cannot authenticate that same copy.
 

@@ -13,6 +13,8 @@ $entry = @('-I','-S','-B','-X','utf8',"$base\nisaba.py")
 '{"op":"list"}' | & "$base\nisaba-hermes\python.exe" @entry skills --memory-host local
 ```
 
+The RC2 project installer with `-Memory -Repository` connects eight MCP tools. The optional ninth tool, `nisaba_skill_review`, requires an explicit host grant. For a separate session in the same project, use `codex-local`, `claude-local` or `gemini-local` in place of `local` below. Keep that namespace for the entire walkthrough. A grant permits selection of an approved version. It cannot approve one. Leave managed client files untouched.
+
 MCP exposes the standard five tools by default. A host label adds read-only memory recall. A separate host grant can enable `nisaba_skill_review`. Keep the MCP connection open while using it. A client never needs to start a process for each tool call.
 
 ```powershell

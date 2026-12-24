@@ -40,6 +40,30 @@ The verifier depends on both reviews. The default simulator runs the five roles 
 
 **Private Windows beta.** Start with Windows 11 x64, 64-bit Windows PowerShell 5.1 or PowerShell 7.4+ and one supported CLI. The Windows kit includes its own Python interpreter and Rust module. Keep the client closed during setup.
 
+### Connect from a trusted nisaba-go checkout
+
+**No personal certificate or separate Python installation is needed.** Verify the checkout through a trusted channel first. Close your client, open PowerShell at the repository root and choose an existing project. Use `codex`, `claude` or `gemini`.
+
+```powershell
+$client = 'codex'
+$project = 'D:\Work\Example'
+.\Connect-Nisaba.ps1 -Client $client -Workspace $project -Memory -Repository
+```
+
+This installs the project skill and connects eight tools to the local Rust core. The two switches explicitly allow memory reads and repository scanning. Omit either to withhold that permission. Notes stay separate per client. Writes and [skill review grants](docs/learning.md) require separate approval.
+
+The command checks the ZIP and installer hashes, then the installer verifies the signed file list. Review the paths and permissions before typing `YES`. Cancelling keeps the extracted kit and leaves the project unchanged. A successful local check shows `Connection` as `ready`. Reopen the client and review project trust and MCP permissions there. If Windows policy blocks a script, stop. Never import a certificate or weaken policy to get past a warning.
+
+**Using both Codex and Gemini in one project?** Gemini can also discover the Codex project skill. For a fresh setup, add `-Plugin` to the Codex command above and install the [native Codex plugin](integrations/codex/README.md#native-plugin-option) from the verified kit as shown below. This keeps one Nisaba skill visible in Gemini. The other two clients use the ordinary command with their own client name. The `-Plugin` switch alone configures only MCP.
+
+```powershell
+$kit = "$env:LOCALAPPDATA\NisabaKits\v2.0.0-rc.2"
+codex plugin marketplace add "$kit\integrations\codex"
+codex plugin add nisaba-v2@nisaba-local
+```
+
+If you already use a project skill, review removal and reinstall before switching layouts. Do not edit managed settings. The steps below are an alternative for recipients of the ZIP alone.
+
 ### 1. Verify and extract the kit
 
 From a **nisaba-go** checkout, follow the [verified Windows extraction steps](windows/README.md) or open the `windows` directory. If you already have the signed kit, use the folder containing its ZIP. A GitHub source download may contain the kit as a second ZIP. Run the installer from the extracted **kit** root.
@@ -107,7 +131,7 @@ Want to interrupt the run and come back to it? The [checkpoint walkthrough](docs
 | [Claude Code](integrations/claude/README.md) 2.1.358 | Project skill or plugin | Plugin inventory and pending, rejected and connected MCP states |
 | [Gemini CLI](integrations/gemini/README.md) 0.74.1 | Project skill or optional extension | Discovery, workspace trust and MCP connection with Node 24.24.0 |
 
-For Claude and Gemini the eight tool calls ran through a separate local stdio client using the generated configuration. Optional plugins and extensions require their own host installation. The checks used isolated profiles on one Windows machine. Live provider conversations, cloud sessions, Linux and macOS remain unverified.
+For Claude and Gemini the eight tool calls ran through a separate local stdio client using the generated configuration. Optional plugins and extensions require their own host installation. The checks used isolated profiles on one Windows machine. In a live model test, Codex called `nisaba_plan` and returned the same job ID, binding and five roles as the local core. Live Claude and Gemini conversations, cloud sessions, Linux and macOS remain unverified.
 
 <details>
 <summary><strong>Which tools can my client see?</strong></summary>
@@ -151,7 +175,7 @@ The Rust core handles planning, budgets, approvals, caching and the MCP connecti
 
 ## Manage an installation
 
-Close the client and use the same project and client variables from setup. Run **one** action at a time. Repeat any optional flags you want to keep on upgrade.
+Close the client. Open the extracted kit. If you used `Connect-Nisaba.ps1`, run `Set-Location "$env:LOCALAPPDATA\NisabaKits\v2.0.0-rc.2"` first. Use the same project and client variables from setup. Run **one** action at a time. Repeat any optional flags you want to keep on upgrade.
 
 ```powershell
 .\Install-Nisaba.ps1 -Client $client -Workspace $project -Action Upgrade

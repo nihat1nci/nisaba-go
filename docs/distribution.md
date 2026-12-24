@@ -18,6 +18,23 @@ Get-FileHash $zip
 
 Repeat into another fresh directory. Compare both complete archives and their SHA-256 sidecars. The packer fixes entry order, timestamps and compression. Reproducibility is scoped to the approved signed inputs and the same build tool versions. CycloneDX lists the frozen Windows Rust graph including build dependencies, the Python distribution, memory source revision, YAML library and individual helper hashes. The signed inventory covers the remaining files. The installer validates that inventory before loading adapters. Configuration rollback uses per-project receipts and content-addressed backups. Keep earlier runtimes for rollback. A failed project operation may leave a verified per-user runtime available for retry. Close clients before switching versions.
 
+## Check a trusted checkout
+
+Use a standard account and fresh output paths. The first two tests use synthetic local profiles. They test cancellation, repeated installs, eight MCP tools for each client, isolated notes and rejection of modified archives, installers and payloads. Plugin mode checks the server configuration only. Installing a native host plugin is a separate action.
+
+```powershell
+& $py -I -B -X utf8 benchmarks\connect.py $zip "$output\project"
+& $py -I -B -X utf8 benchmarks\connect.py $zip "$output\plugin" --shell powershell.exe --plugin
+```
+
+On Windows with PowerShell 7.4+, check an extracted kit from the trusted release against a separately verified **signer certificate** SHA-256. Do not use the ZIP hash as the signer pin.
+
+```powershell
+.\benchmarks\Test-WindowsPublisher.ps1 -Kit $kit -PublisherSha256 $signerPin
+```
+
+A verified manifest only establishes integrity against that pin. The report separately checks the code signing chain and the Authenticode status of PowerShell files and the Rust module. Use `-RequireWindowsTrust` only when testing the timestamped Windows publisher profile. It checks the local chain with online revocation enabled and rejects RC2 by design. Results describe the current PC. The check never installs a certificate or executes the extracted scripts.
+
 ## Local release matrix
 
 Run sequentially as a standard user. Use an empty output path for each command. A fresh profile with a restricted executable search path tests the installer without developer tools on PATH. Record the Windows host and account limitations. Run the matrix on a separate clean machine before extending the beta claim to other machines. A local run requires no GitHub Actions permissions or secrets. No workflow runs on push.

@@ -10,6 +10,7 @@ Verify the package inventory, the only matching module in both Python archives a
 
 ## Installation trust
 
+- No user signing key or certificate import is required. Run `Connect-Nisaba.ps1` only from a trusted checkout. It relies on the source tree and its pinned ZIP and entry point digests. A modified checkout could replace those checks. The local beta manifest does not confer Windows publisher trust. The seven included PowerShell scripts have no individual Authenticode signatures. If policy blocks a script, stop.
 - Obtain the ZIP digest through a trusted channel before extraction. A sidecar from the same untrusted source cannot establish authenticity. Skip any changed package. The installer checks the complete inventory and pinned detached CMS signature before loading adapters.
 - This is a local beta signature without public trust or timestamp. The signer expires on 21 January 2027. Never install the certificate as a trusted root or relax execution policy. Keep the original installation and evidence available for review.
 - Use a standard Windows account, trusted local storage and a trusted client. Review paths, skills, configuration changes and host permissions. Never commit generated machine-specific settings. Leave scanning and memory disabled unless needed.
